@@ -7,6 +7,7 @@ Centre de contrôle pour assistants IA : un « Patron » qui distribue les tâch
 ## Fonctionnalités
 
 - **Le Patron** : reçoit vos objectifs, les découpe en tâches et les distribue automatiquement aux agents libres.
+- **Support client du Patron** : FAQ, tickets et réponses clients générées avec votre IA depuis le PC.
 - **1 à 10 agents** : nom, spécialité, file de tâches, barre de progression, journal, pause/retrait.
 - **Mode autonome** : cycles de travail relancés en continu à partir de la mission principale — fonctionne même en votre absence (onglet laissé ouvert).
 - **IA réelle (optionnel)** : clé API Mistral dans les réglages. Sans clé, mode simulation réaliste. La clé reste dans votre navigateur, elle n'est jamais synchronisée.

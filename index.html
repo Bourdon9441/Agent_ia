@@ -375,6 +375,7 @@
         <button class="btn" id="chatSend" style="flex:0 0 auto;">Envoyer</button>
       </div>
       <div class="hint" id="chatHint">Le Patron répond avec votre IA et peut confier du travail à vos agents.</div>
+      <button class="btn line wide" id="chatSupportBtn" style="margin-top:8px;"></button>
     </div>
 
     <div class="panel">
@@ -519,6 +520,7 @@
       <button class="tab" data-tab="teams"></button>
       <button class="tab" data-tab="salles"></button>
       <button class="tab" data-tab="chat"></button>
+      <button class="tab" data-tab="support"></button>
       <button class="tab" data-tab="hr"></button>
       <button class="tab" data-tab="servers"></button>
       <button class="tab" data-tab="dc"></button>
@@ -595,6 +597,27 @@
         <input type="text" id="pcChatInput" placeholder="Message au Patron...">
         <button class="btn" id="pcChatSend" style="flex:0 0 auto;">Envoyer</button>
       </div>
+    </div>
+    <div class="pcpane" id="pane-support" style="display:none;">
+      <div class="panel-head">Support client du Patron</div>
+      <p class="sub">Répondez aux clients avec votre IA, appuyez-vous sur votre FAQ et suivez chaque demande dans un ticket.</p>
+      <div class="panel-head" style="margin-top:18px;">Répondre à un message client</div>
+      <textarea id="scCustomerMessage" rows="3" placeholder="Colle ici le message du client..."></textarea>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn" id="scReplyGenerate"></button>
+        <button class="btn line" id="scReplyCopy" style="flex:0 0 auto;">Copier</button>
+      </div>
+      <textarea id="scReplyOutput" rows="4" readonly placeholder="La réponse du Patron apparaîtra ici..." style="margin-top:10px;"></textarea>
+      <div class="panel-head" style="margin-top:22px;">FAQ du service client</div>
+      <input type="text" id="scFaqQuestion" placeholder="Question fréquente">
+      <textarea id="scFaqAnswer" rows="2" placeholder="Réponse à utiliser par le Patron..." style="margin-top:8px;"></textarea>
+      <button class="btn line wide" id="scFaqAdd" style="margin-top:8px;"></button>
+      <div id="scFaqList" style="margin-top:10px;"></div>
+      <div class="panel-head" style="margin-top:22px;">Tickets clients</div>
+      <input type="text" id="scTicketCustomer" placeholder="Nom du client">
+      <textarea id="scTicketMessage" rows="3" placeholder="Demande du client..." style="margin-top:8px;"></textarea>
+      <button class="btn wide" id="scTicketAdd" style="margin-top:8px;"></button>
+      <div id="scTicketList" style="margin-top:10px;"></div>
     </div>
     <div class="pcpane" id="pane-hr" style="display:none;">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
@@ -1744,7 +1767,7 @@ function scopeKey(){
 }
 function freshState(){
   return { agents: [], mission: "", backlog: [], autonomous: false, speed: 1, doneCount: 0,
-           activity: [], results: [], chat: [], sites: [], clients: [], scheduled: [], meetings: [], groups: [], skills: [], notes: [], connectors: [], assistantChat: [], assistantMemory: [], files: [], templates: [], breakers: [true, true, true, true], pcPannes: [], roomNames: {}, dcFiles: [], drhAuto: false, coffeeClosed: false, liveMeeting: null, liveInterview: null, meta: { syncedAt: null } };
+           activity: [], results: [], chat: [], sites: [], clients: [], supportFaq: [], supportTickets: [], scheduled: [], meetings: [], groups: [], skills: [], notes: [], connectors: [], assistantChat: [], assistantMemory: [], files: [], templates: [], breakers: [true, true, true, true], pcPannes: [], roomNames: {}, dcFiles: [], drhAuto: false, coffeeClosed: false, liveMeeting: null, liveInterview: null, meta: { syncedAt: null } };
 }
 let state = freshState();
 const PERSONAS = ["efficace et direct, va droit au but", "créatif et imaginatif, propose toujours une idée en plus", "rigoureux et méthodique, ne laisse rien au hasard", "enthousiaste et positif, motive l\u2019équipe", "pédagogue et clair, explique simplement", "analytique et critique, questionne chaque choix", "chaleureux et diplomate, apaise les tensions", "pragmatique et orienté résultats, livre vite", "perfectionniste du détail, soigne la finition", "curieux et explorateur, teste de nouvelles approches", "calme et fiable, garde son sang-froid sous pression", "proactif et autonome, anticipe les besoins", "minutieux et organisé, structure tout en listes", "audacieux et ambitieux, vise toujours plus haut", "patient et à l\u2019écoute, reformule avant d\u2019agir", "énergique et rapide, préfère itérer vite"];
@@ -1752,6 +1775,8 @@ function ensurePersonas(){
   state.agents.forEach((a, i) => { if(!a.persona) a.persona = PERSONAS[i % PERSONAS.length]; });
   if(!state.sites) state.sites = [];
   if(!state.clients) state.clients = [];
+  if(!state.supportFaq) state.supportFaq = [];
+  if(!state.supportTickets) state.supportTickets = [];
   if(!state.breakers) state.breakers = [true, true, true, true];
   if(!state.pcPannes) state.pcPannes = [];
   if(!state.dcFiles) state.dcFiles = [];
@@ -2932,6 +2957,120 @@ async function sendChatFrom(inputId){
   updateDynamicUI(); updateKPIs(); save();
 }
 
+function supportFaqItems(){
+  if(!state.supportFaq) state.supportFaq = [];
+  return state.supportFaq;
+}
+function supportTicketItems(){
+  if(!state.supportTickets) state.supportTickets = [];
+  return state.supportTickets;
+}
+function supportFaqContext(){
+  return supportFaqItems().map(f => "Q : " + f.question + "\nR : " + f.answer).join("\n") || "Aucune FAQ configurée.";
+}
+function renderSupport(){
+  const faqBox = document.getElementById("scFaqList");
+  if(!faqBox) return;
+  document.getElementById("scFaqAdd").innerHTML = icon("add") + " Ajouter à la FAQ";
+  document.getElementById("scTicketAdd").innerHTML = icon("tasks") + " Créer le ticket";
+  document.getElementById("scReplyGenerate").innerHTML = icon("sparkles") + " Rédiger la réponse";
+  faqBox.innerHTML = supportFaqItems().map(f =>
+    '<div class="hrrow"><div><div class="hrname">' + esc(f.question) + '</div><div class="hrole">' + esc(f.answer) + '</div></div><button class="iconbtn scFaqDel" data-id="' + f.id + '" title="Supprimer la question">' + icon("trash") + '</button></div>'
+  ).join("") || '<div class="hint">Aucune question dans la FAQ.</div>';
+  faqBox.querySelectorAll(".scFaqDel").forEach(b => b.addEventListener("click", ()=>{
+    state.supportFaq = supportFaqItems().filter(f => f.id !== b.dataset.id);
+    renderSupport(); save();
+  }));
+  const ticketBox = document.getElementById("scTicketList");
+  ticketBox.innerHTML = supportTicketItems().map(t => {
+    const status = t.status === "resolu" ? "résolu" : t.status === "en_cours" ? "en cours" : "ouvert";
+    const statusClass = t.status === "resolu" ? "done" : t.status === "en_cours" ? "busy" : "idle";
+    const replies = (t.replies || []).map(r => '<div class="bub boss" style="margin-top:8px;"><span class="who">réponse du Patron · ' + esc(r.t) + '</span>' + esc(r.text) + '</div>').join("");
+    return '<div class="hrrow" style="align-items:flex-start;"><div style="flex:1;min-width:0;"><div class="hrname">' + esc(t.customer) + ' · <span class="hstat ' + statusClass + '">' + status + '</span></div><div class="hrole">' + esc(t.message) + '</div>' + replies + '</div><div class="row" style="flex:0 0 auto;margin-left:8px;"><button class="btn line scTicketReply" data-id="' + t.id + '" style="padding:6px 8px;font-size:11px;">' + icon("sparkles") + ' Répondre</button><button class="iconbtn scTicketToggle" data-id="' + t.id + '" title="' + (t.status === "resolu" ? "Rouvrir le ticket" : "Marquer résolu") + '">' + icon(t.status === "resolu" ? "cross" : "check") + '</button><button class="iconbtn scTicketDel" data-id="' + t.id + '" title="Supprimer le ticket">' + icon("trash") + '</button></div></div>';
+  }).join("") || '<div class="hint">Aucun ticket pour l’instant.</div>';
+  ticketBox.querySelectorAll(".scTicketReply").forEach(b => b.addEventListener("click", ()=> generateTicketReply(b.dataset.id, b)));
+  ticketBox.querySelectorAll(".scTicketToggle").forEach(b => b.addEventListener("click", ()=>{
+    const t = supportTicketItems().find(x => x.id === b.dataset.id);
+    if(!t) return;
+    t.status = t.status === "resolu" ? "ouvert" : "resolu";
+    renderSupport(); save();
+  }));
+  ticketBox.querySelectorAll(".scTicketDel").forEach(b => b.addEventListener("click", ()=>{
+    if(!window.confirm("Supprimer ce ticket ?")) return;
+    state.supportTickets = supportTicketItems().filter(t => t.id !== b.dataset.id);
+    renderSupport(); save();
+  }));
+}
+async function generateCustomerReply(){
+  const input = document.getElementById("scCustomerMessage");
+  const text = input.value.trim();
+  if(!text){ logGlobal("Collez d'abord le message du client.", "Support client"); return; }
+  if(!hasKey()){ logGlobal("clé IA requise : ajoutez votre clé Groq ou Mistral dans Réglages. Aucune simulation.", "Support client"); return; }
+  const btn = document.getElementById("scReplyGenerate");
+  btn.disabled = true;
+  try{
+    const reply = await enqueueLLM(()=> callLLM([
+      {role:"system", content:"Tu es le service client du Patron. Réponds en français, calmement et avec professionnalisme. Utilise la FAQ pour les informations sur l'entreprise. N'invente jamais de prix, délai, fonction ou politique. Si la FAQ ne contient pas la réponse, dis-le clairement et propose de transmettre la demande au Patron. Réponse maximale : 150 mots."},
+      {role:"user", content:"FAQ :\n" + supportFaqContext() + "\n\nMessage du client :\n" + text}
+    ], 700));
+    document.getElementById("scReplyOutput").value = reply;
+  }catch(e){
+    logGlobal("réponse client impossible (" + esc(e.message) + ").", "Support client");
+  }finally{
+    btn.disabled = false;
+  }
+}
+async function generateTicketReply(id, button){
+  const t = supportTicketItems().find(x => x.id === id);
+  if(!t) return;
+  if(!hasKey()){ logGlobal("clé IA requise : ajoutez votre clé Groq ou Mistral dans Réglages. Aucune simulation.", "Support client"); return; }
+  button.disabled = true;
+  try{
+    const previous = (t.replies || []).slice(-3).map(r => "Patron : " + r.text).join("\n");
+    const reply = await enqueueLLM(()=> callLLM([
+      {role:"system", content:"Tu es le service client du Patron. Rédige la prochaine réponse au client à partir du ticket et des réponses déjà envoyées. Réponds en français, calmement et avec professionnalisme. Utilise la FAQ sans inventer d'information. Si la réponse est introuvable, dis-le et propose une transmission au Patron. Réponse maximale : 150 mots."},
+      {role:"user", content:"FAQ :\n" + supportFaqContext() + "\n\nClient " + t.customer + " : " + t.message + (previous ? "\n\n" + previous : "")}
+    ], 700));
+    t.replies = t.replies || [];
+    t.replies.push({text:reply, t:nowT()});
+    if(t.status === "ouvert") t.status = "en_cours";
+    renderSupport(); save();
+    logGlobal("le Patron a rédigé une réponse pour <b>" + esc(t.customer) + "</b>.", "Support client");
+  }catch(e){
+    logGlobal("réponse du ticket impossible (" + esc(e.message) + ").", "Support client");
+  }finally{
+    if(button.isConnected) button.disabled = false;
+  }
+}
+document.getElementById("chatSupportBtn").innerHTML = icon("text-bubble") + " Ouvrir le support client";
+document.getElementById("chatSupportBtn").addEventListener("click", ()=> openPc("support"));
+document.getElementById("scFaqAdd").addEventListener("click", ()=>{
+  const q = document.getElementById("scFaqQuestion").value.trim();
+  const a = document.getElementById("scFaqAnswer").value.trim();
+  if(!q || !a){ logGlobal("La FAQ a besoin d'une question et d'une réponse.", "Support client"); return; }
+  supportFaqItems().push({id:uid(), question:q.slice(0,200), answer:a.slice(0,2000)});
+  document.getElementById("scFaqQuestion").value = "";
+  document.getElementById("scFaqAnswer").value = "";
+  renderSupport(); save();
+});
+document.getElementById("scTicketAdd").addEventListener("click", ()=>{
+  const customer = document.getElementById("scTicketCustomer").value.trim() || "Client";
+  const message = document.getElementById("scTicketMessage").value.trim();
+  if(!message){ logGlobal("Décrivez la demande du client avant de créer le ticket.", "Support client"); return; }
+  supportTicketItems().unshift({id:uid(), customer:customer.slice(0,80), message:message.slice(0,4000), status:"ouvert", createdAt:nowT(), replies:[]});
+  document.getElementById("scTicketCustomer").value = "";
+  document.getElementById("scTicketMessage").value = "";
+  renderSupport(); save();
+  logGlobal("ticket créé pour <b>" + esc(customer) + "</b>.", "Support client");
+});
+document.getElementById("scReplyGenerate").addEventListener("click", generateCustomerReply);
+document.getElementById("scReplyCopy").addEventListener("click", async ()=>{
+  const out = document.getElementById("scReplyOutput");
+  if(!out.value) return;
+  try{ await navigator.clipboard.writeText(out.value); }
+  catch(e){ out.focus(); out.select(); }
+});
+
 /* ================= modale livrables ================= */
 const resultsOverlay = document.getElementById("resultsOverlay");
 document.getElementById("resultsTitle").innerHTML = icon("sparkles") + " Livrables des agents";
@@ -3281,6 +3420,7 @@ const PC_TABS = [
   { id: "salles", label: "Salles", icon: "list" },
   { id: "clients", label: "Clients", icon: "user" },
   { id: "chat", label: "Conversations", icon: "text-bubble" },
+  { id: "support", label: "Support client", icon: "text-bubble" },
   { id: "hr", label: "DRH", icon: "user" },
   { id: "servers", label: "Serveurs", icon: "code" },
   { id: "dc", label: "Datacenter", icon: "folder" },
@@ -3299,7 +3439,7 @@ function initPcTabs(){
 initPcTabs();
 function switchPcTab(name){
   document.querySelectorAll("#pcTabs .tab").forEach(t => t.classList.toggle("on", t.dataset.tab === name));
-  for(const id of ["dash", "files", "tasks", "reunion", "teams", "salles", "clients", "chat", "hr", "servers", "dc", "notes", "assistant", "conn", "settings"]){
+  for(const id of ["dash", "files", "tasks", "reunion", "teams", "salles", "clients", "chat", "support", "hr", "servers", "dc", "notes", "assistant", "conn", "settings"]){
     document.getElementById("pane-" + id).style.display = id === name ? "" : "none";
   }
   if(name === "dash") renderDash();
@@ -3307,6 +3447,7 @@ function switchPcTab(name){
   if(name === "tasks") renderPcTasks();
   if(name === "reunion") renderPcMeetings();
   if(name === "chat") renderChatLog();
+  if(name === "support") renderSupport();
   if(name === "hr") renderHR();
   if(name === "servers") renderPcServers();
   if(name === "teams") renderTeams();
